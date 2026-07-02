@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd" >
+<mapper namespace="com.f6car.mapper.VehicleMapper">
+
+    <!-- 插入车辆，回写自增 id -->
+    <insert id="insert" parameterType="com.f6car.entity.Vehicle"
+            useGeneratedKeys="true" keyProperty="id">
+        insert into vehicle(plate_number, owner_name, phone, vin_code,
+                            car_model, mileage, remark, isdeleted,
+                            create_time, update_time)
+        values(#{plateNumber}, #{ownerName}, #{Phone}, #{vinCode},
+               #{carModel}, #{mileage}, #{remark}, #{isdeleted},
+               #{createTime}, #{updateTime})
+    </insert>
+
+    <!-- 根据车牌号更新车主信息 -->
+    <update id="updateByPlateNumber">
+        update vehicle
+        <set>
+            <if test="ownerName != null and ownerName != ''">owner_name = #{ownerName},</if>
+            <if test="phone != null and phone != ''">phone = #{phone},</if>
+            <if test="vinCode != null and vinCode != ''">vin_code = #{vinCode},</if>
+            <if test="carModel != null and carModel != ''">car_model = #{carModel},</if>
+            <if test="mileage != null">mileage = #{mileage},</if>
+            update_time = now()
+        </set>
+        where plate_number = #{plateNumber} and isdeleted = 0
+    </update>
+
+</mapper>

@@ -1,0 +1,101 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.f6car.mapper.MemberCardMapper">
+
+    <resultMap id="MemberCardVOMap" type="com.f6car.vo.MemberCardVO">
+        <id     column="id"           property="id"/>
+        <result column="card_name"    property="cardName"/>
+        <result column="card_type"    property="cardType"/>
+        <result column="owner_name"   property="ownerName"/>
+        <result column="phone"        property="phone"/>
+        <result column="plate_number" property="plateNumber"/>
+        <result column="total_times"  property="totalTimes"/>
+        <result column="used_times"   property="usedTimes"/>
+        <result column="remain_times" property="remainTimes"/>
+        <result column="expire_date"  property="expireDate"/>
+        <result column="balance"      property="balance"/>
+        <result column="remark"       property="remark"/>
+        <result column="create_time"  property="createTime"/>
+        <result column="available"    property="available"/>
+    </resultMap>
+
+    <!-- 插入 -->
+    <insert id="insert" useGeneratedKeys="true" keyProperty="id">
+        insert into member_card
+            (card_name, card_type, owner_name, phone, plate_number,
+             total_times, used_times, expire_date, balance,
+             remark, isdeleted, create_time, update_time)
+        values
+            (#{cardName}, #{cardType}, #{ownerName}, #{phone}, #{plateNumber},
+             #{totalTimes}, #{usedTimes}, #{expireDate}, #{balance},
+             #{remark}, #{isdeleted}, #{createTime}, #{updateTime})
+    </insert>
+
+    <!-- 动态更新 -->
+    <update id="update">
+        update member_card
+        <set>
+            <if test="cardName    != null">card_name    = #{cardName},</if>
+            <if test="ownerName   != null">owner_name   = #{ownerName},</if>
+            <if test="phone       != null">phone        = #{phone},</if>
+            <if test="plateNumber != null">plate_number = #{plateNumber},</if>
+            <if test="totalTimes  != null">total_times  = #{totalTimes},</if>
+            <if test="expireDate  != null">expire_date  = #{expireDate},</if>
+            <if test="balance     != null">balance      = #{balance},</if>
+            <if test="remark      != null">remark       = #{remark},</if>
+            <if test="updateTime  != null">update_time  = #{updateTime},</if>
+        </set>
+        where id = #{id}
+    </update>
+
+    <!-- 分页查询 -->
+    <select id="pageQuery" resultMap="MemberCardVOMap">
+        select
+            id, card_name, card_type, owner_name, phone, plate_number,
+            total_times, used_times,
+            (total_times - used_times)     as remain_times,
+            expire_date, balance, remark, create_time,
+            case card_type
+                when 1 then (total_times - used_times > 0)
+                when 2 then (expire_date >= CURDATE())
+                when 3 then (balance > 0)
+                else 1
+            end as available
+        from member_card
+        where isdeleted = 0
+        <if test="keyword != null and keyword != ''">
+            and (phone like concat('%', #{keyword}, '%')
+              or plate_number like concat('%', #{keyword}, '%'))
+        </if>
+        <if test="cardType != null">
+            and card_type = #{cardType}
+        </if>
+        <if test="onlyAvailable != null and onlyAvailable == true">
+            and (
+                (card_type = 1 and total_times - used_times > 0)
+             or (card_type = 2 and expire_date >= CURDATE())
+             or (card_type = 3 and balance > 0)
+            )
+        </if>
+        order by create_time desc
+    </select>
+
+    <!-- 根据 id 查详情 -->
+    <select id="getById" resultMap="MemberCardVOMap">
+        select
+            id, card_name, card_type, owner_name, phone, plate_number,
+            total_times, used_times,
+            (total_times - used_times) as remain_times,
+            expire_date, balance, remark, create_time,
+            case card_type
+                when 1 then (total_times - used_times > 0)
+                when 2 then (expire_date >= CURDATE())
+                when 3 then (balance > 0)
+                else 1
+            end as available
+        from member_card
+        where id = #{id} and isdeleted = 0
+    </select>
+
+</mapper>
