@@ -1,4 +1,4 @@
-package com.sky.exception;
+package com.f6car.exception;
 
 /**
  * 套餐启用失败异常

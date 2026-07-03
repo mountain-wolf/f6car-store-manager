@@ -1,4 +1,4 @@
-package com.sky.properties;
+package com.f6car.properties;
 
 import lombok.Data;
 import org.springframework.boot.context.properties.ConfigurationProperties;
@@ -6,7 +6,7 @@ import org.springframework.stereotype.Component;
 
 @Component
 // 将配置文件中以 "sky.jwt" 为前缀的属性值自动绑定到当前类的对应字段上
-@ConfigurationProperties(prefix = "sky.jwt")
+@ConfigurationProperties(prefix = "f6car.jwt")
 // Lombok 注解，自动生成 getter、setter、toString、equals 和 hashCode 方法，减少样板代码
 @Data
 public class JwtProperties {

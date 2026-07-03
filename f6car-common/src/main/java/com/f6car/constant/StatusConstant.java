@@ -1,4 +1,4 @@
-package com.sky.constant;
+package com.f6car.constant;
 
 /**
  * 状态常量，启用或者禁用

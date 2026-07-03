@@ -12,7 +12,7 @@ import java.time.LocalDateTime;
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
-public class Employee implements Serializable {
+public class Shopkeeper implements Serializable {
 
     private static final long serialVersionUID = 1L;
 
@@ -31,6 +31,12 @@ public class Employee implements Serializable {
     private String idNumber;
 
     private Integer status;
+
+    //门店id
+    private Long shopId;
+
+    //最后登录时间
+    private LocalDateTime lastLoginTime;
 
     //@JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
     private LocalDateTime createTime;

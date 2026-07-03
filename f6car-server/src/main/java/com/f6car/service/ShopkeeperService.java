@@ -1,13 +1,13 @@
 package com.f6car.service;
 
-import com.f6car.dto.EmployeeLoginDTO;
-import com.f6car.entity.Employee;
+import com.f6car.dto.ShopkeeperLoginDTO;
+import com.f6car.entity.Shopkeeper;
 
-public interface EmployeeService {
+public interface ShopkeeperService {
     /**
-     * 员工登录
-     * @param employeeLoginDTO
+     * 店长登录
+     * @param shopkeeperLoginDTO
      * @return
      */
-    Employee login(EmployeeLoginDTO employeeLoginDTO);
+    Shopkeeper login(ShopkeeperLoginDTO shopkeeperLoginDTO);
 }

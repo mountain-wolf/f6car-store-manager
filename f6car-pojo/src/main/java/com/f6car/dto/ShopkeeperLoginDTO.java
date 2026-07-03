@@ -1,19 +1,18 @@
 package com.f6car.dto;
 
-import io.swagger.annotations.ApiModel;
-import io.swagger.annotations.ApiModelProperty;
+import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
 
 import java.io.Serializable;
 
 @Data
-@ApiModel(description = "员工登录时传递的数据模型")
-public class EmployeeLoginDTO implements Serializable {
+@Schema(description = "店长登录时传递的数据模型")
+public class ShopkeeperLoginDTO implements Serializable {
 
-    @ApiModelProperty("用户名")
-    private String username;
+    @Schema(description = "手机号")
+    private String phone;
 
-    @ApiModelProperty("密码")
+    @Schema(description = "密码")
     private String password;
 
 }

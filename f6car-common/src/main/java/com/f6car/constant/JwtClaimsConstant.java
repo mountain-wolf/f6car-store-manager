@@ -1,4 +1,4 @@
-package com.sky.constant;
+package com.f6car.constant;
 
 public class JwtClaimsConstant {
 
