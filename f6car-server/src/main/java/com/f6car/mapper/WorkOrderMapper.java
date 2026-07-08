@@ -24,6 +24,12 @@ public interface WorkOrderMapper {
      */
     void update(WorkOrder workOrder);
 
+    /**根据 id 查询工单
+     * @param id
+     * @return
+     */
+    WorkOrder getById(Long id);
+
     /**根据 id 逻辑删除
      * @param id
      * @return

@@ -13,8 +13,8 @@ spring:
     driver-class-name: com.mysql.cj.jdbc.Driver
     url: jdbc:mysql://localhost:3306/f6car?useUnicode=true&characterEncoding=utf8&zeroDateTimeBehavior=convertToNull&useSSL=false&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true
     database: f6car
-    username: root
-    password: 123456
+    username: ${MYSQL_USERNAME:root}
+    password: ${MYSQL_PASSWORD}
     druid:
       initial-size: 5
       min-idle: 5
@@ -30,8 +30,8 @@ spring:
       stat-view-servlet:
         enabled: true
         url-pattern: /druid/*
-        login-username: admin
-        login-password: admin123
+        login-username: ${DRUID_MONITOR_USERNAME:admin}
+        login-password: ${DRUID_MONITOR_PASSWORD}
 
   # Redis 配置
   redis:
@@ -52,6 +52,8 @@ spring:
     date-format: yyyy-MM-dd HH:mm:ss
     time-zone: GMT+8
     default-property-inclusion: non_null
+    serialization:
+      write-dates-as-timestamps: false
 
   # 缓存配置
   cache:
@@ -102,10 +104,12 @@ logging:
 # 自定义配置
 f6car:
   jwt:
-    # 设置jwt签名加密时使用的密钥
-    admin-secret-key: 123456
-    # 设置jwt过期时间
-    admin-ttl: 7200000
+    # 设置jwt签名加密时使用的密钥（生产环境通过环境变量注入，长度不少于32字符）
+    admin-secret-key: ${JWT_ADMIN_SECRET_KEY}
+    # access token 有效期：15分钟（900000毫秒）
+    admin-ttl: 900000
+    # refresh token 有效期：7天（604800000毫秒）
+    admin-refresh-ttl: 604800000
     admin-token-name: token
   # 文件上传配置（按需取消注释并填写）
   # oss:

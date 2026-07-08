@@ -27,8 +27,12 @@ public class WebMvcConfiguration extends WebMvcConfigurationSupport {
         registry.addInterceptor(jwtTokenShopkeeperInterceptor)
                 .addPathPatterns("/**")
                 .excludePathPatterns(
-                        "/user/login",
-                        "/user/logout",
+                        // 登录相关接口不需要 access token 鉴权
+                        "/user/login",      // 登录：此时用户还未获得 token
+                        "/user/logout",     // 退出：使用 refresh token 鉴权，不依赖 access token
+                        "/user/refresh",    // 刷新：使用 refresh token 换取新的 access token
+                        "/user/public-key", // 公钥：登录前用于加密密码
+                        // Swagger / 静态资源 / 错误页放行
                         "/swagger-ui.html",
                         "/swagger-ui/**",
                         "/v3/api-docs/**",

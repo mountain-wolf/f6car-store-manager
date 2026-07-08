@@ -1,5 +1,6 @@
 package com.f6car.vo;
 
+import com.fasterxml.jackson.annotation.JsonFormat;
 import lombok.Data;
 
 import java.math.BigDecimal;
@@ -23,6 +24,7 @@ public class WorkOrderDetailVO {
     private Integer status;
     private BigDecimal totalAmount;
     private String remark;
+    @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss", timezone = "GMT+8")
     private LocalDateTime createTime;
     /** 维保项目明细列表 */
     private List<WorkOrderItemVO> items;

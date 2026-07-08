@@ -25,5 +25,8 @@ public class MessageConstant {
     public static final String ORDER_STATUS_ERROR = "订单状态错误";
     public static final String ORDER_NOT_FOUND = "订单不存在";
     public static final String MEMBER_CARD_BALANCE_NOT_ENOUGH = "储值卡余额不足";
+    public static final String ORDER_PAID_CANNOT_DELETE = "已收款工单不能删除";
+    public static final String ORDER_AMOUNT_MISMATCH = "工单金额与明细小计不一致";
+    public static final String OPERATION_TOO_FREQUENT = "操作过于频繁，请稍后再试";
 
 }

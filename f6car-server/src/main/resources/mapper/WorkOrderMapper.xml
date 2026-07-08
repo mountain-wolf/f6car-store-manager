@@ -26,6 +26,23 @@
         where id = #{id}
     </update>
 
+    <!-- 根据 id 查询工单 -->
+    <select id="getById" resultType="com.f6car.entity.WorkOrder">
+        select id,
+               order_no      as orderNo,
+               vehicle_id    as vehicleId,
+               total_amount  as totalAmount,
+               status,
+               pay_time      as payTime,
+               pay_method    as payMethod,
+               remark,
+               isdeleted,
+               create_time   as createTime,
+               update_time   as updateTime
+        from work_order
+        where id = #{id}
+    </select>
+
     <!-- 分页查询工单列表（关联 vehicle，支持 keyword + status 过滤） -->
     <select id="pageQuery" parameterType="com.f6car.dto.WorkOrderPageQueryDTO"
             resultType="com.f6car.vo.WorkOrderDetailVO">

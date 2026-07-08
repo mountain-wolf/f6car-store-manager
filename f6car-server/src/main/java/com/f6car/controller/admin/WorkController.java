@@ -13,6 +13,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
 
+import javax.validation.Valid;
+
 /**
  * 工单管理
  */
@@ -27,7 +29,7 @@ public class WorkController {
 
     @PostMapping("/submit")
     @Operation(summary = "接车开单")
-    public Result<WorkOrderSubmitVO> submit(@RequestBody WorkOrderSubmitDTO dto) {
+    public Result<WorkOrderSubmitVO> submit(@Valid @RequestBody WorkOrderSubmitDTO dto) {
         log.info("接车开单：{}", dto);
         WorkOrderSubmitVO vo = workService.submit(dto);
         return Result.success(vo);
@@ -35,7 +37,7 @@ public class WorkController {
 
     @GetMapping("/page")
     @Operation(summary = "分页查询工单列表")
-    public Result<PageResult> page(WorkOrderPageQueryDTO dto) {
+    public Result<PageResult> page(@Valid WorkOrderPageQueryDTO dto) {
         log.info("分页查询工单：{}", dto);
         PageResult result = workService.pageQuery(dto);
         return Result.success(result);
@@ -51,7 +53,7 @@ public class WorkController {
 
     @PutMapping("/{id}")
     @Operation(summary = "修改工单")
-    public Result<Void> update(@PathVariable Long id, @RequestBody WorkOrderSubmitDTO dto) {
+    public Result<Void> update(@PathVariable Long id, @Valid @RequestBody WorkOrderSubmitDTO dto) {
         log.info("修改工单：id={}，数据={}", id, dto);
         workService.update(id, dto);
         return Result.success();
