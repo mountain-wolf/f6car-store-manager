@@ -27,13 +27,4 @@ public class RedisKeyConstant {
      */
     public static final String LOCK_PREFIX = "f6car:lock:";
 
-    /**
-     * 用户 refresh token 前缀
-     * <p>
-     * 完整 Key 示例：f6car:refresh_token:1:a1b2c3d4
-     * 使用方式：RedisKeyConstant.REFRESH_TOKEN + userId + ":" + jti
-     * </p>
-     */
-    public static final String REFRESH_TOKEN = "f6car:refresh_token:";
-
 }

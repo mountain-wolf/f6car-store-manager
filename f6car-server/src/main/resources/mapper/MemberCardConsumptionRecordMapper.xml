@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.f6car.mapper.MemberCardConsumptionRecordMapper">
+
+    <resultMap id="ConsumptionRecordVOMap" type="com.f6car.vo.MemberCardConsumptionRecordVO">
+        <id     column="id"               property="id"/>
+        <result column="member_card_id"   property="memberCardId"/>
+        <result column="card_type"        property="cardType"/>
+        <result column="consumption_date" property="consumptionDate"/>
+        <result column="consumer_name"    property="consumerName"/>
+        <result column="quantity"         property="quantity"/>
+        <result column="amount"           property="amount"/>
+        <result column="recorder"         property="recorder"/>
+        <result column="remark"           property="remark"/>
+        <result column="create_time"      property="createTime"/>
+    </resultMap>
+
+    <!-- 插入消费记录 -->
+    <insert id="insert" useGeneratedKeys="true" keyProperty="id">
+        insert into member_card_consumption_record
+            (member_card_id, card_type, consumption_date, consumer_name,
+             quantity, amount, recorder, remark, isdeleted, create_time, update_time)
+        values
+            (#{memberCardId}, #{cardType}, #{consumptionDate}, #{consumerName},
+             #{quantity}, #{amount}, #{recorder}, #{remark}, #{isdeleted}, #{createTime}, #{updateTime})
+    </insert>
+
+    <!-- 根据会员卡 ID 查询消费记录 -->
+    <select id="listByMemberCardId" resultMap="ConsumptionRecordVOMap">
+        select
+            id, member_card_id, card_type, consumption_date, consumer_name,
+            quantity, amount, recorder, remark, create_time
+        from member_card_consumption_record
+        where isdeleted = 0 and member_card_id = #{memberCardId}
+        order by consumption_date desc, create_time desc
+    </select>
+
+</mapper>

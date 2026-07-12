@@ -14,16 +14,14 @@ public class JwtProperties {
     /**
      * 管理端员工生成jwt令牌相关配置
      * <p>
-     * 采用双 Token 机制：
-     * - access token：短期有效，用于日常接口鉴权，建议 15 分钟左右
-     * - refresh token：长期有效，存储于 Redis，用于 access token 过期后无感续期
+     * 采用单 Token 机制：
+     * - token：有效期 1 天，用于日常接口鉴权
+     * - token 过期后前端直接跳转登录页重新登录
      * </p>
      */
     private String adminSecretKey;
-    /** access token 有效期（毫秒），默认 15 分钟 */
-    private long adminTtl = 900000L;
-    /** refresh token 有效期（毫秒），默认 7 天 */
-    private long adminRefreshTtl = 604800000L;
+    /** 管理端 token 有效期（毫秒），默认 1 天 */
+    private long adminTtl = 86400000L;
     /** 请求头中携带 token 的字段名 */
     private String adminTokenName;
 

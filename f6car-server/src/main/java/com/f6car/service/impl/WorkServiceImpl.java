@@ -52,18 +52,20 @@ public class WorkServiceImpl implements WorkService {
     @Override
     @Transactional
     public WorkOrderSubmitVO submit(WorkOrderSubmitDTO dto) {
-        String lockKey = buildLockKey("work-order", "submit");
+        Long shopId = BaseContext.getCurrentShopId();
+        String lockKey = buildLockKey("work-order", "submit", dto.getPlateNumber());
         return distributedLockService.executeWithLock(lockKey, 3, 30, () -> {
             // 校验工单总金额与明细小计是否一致，防止客户端篡改金额
             validateAmountConsistency(dto);
 
-            // 1. upsert 车辆
-            Long vehicleId = vehicleMapper.getIdByPlateNumber(dto.getPlateNumber());
+            // 1. upsert 车辆（带门店隔离）
+            Long vehicleId = vehicleMapper.getIdByPlateNumber(dto.getPlateNumber(), shopId);
             if (vehicleId == null) {
                 Vehicle vehicle = Vehicle.builder()
+                        .shopId(shopId)
                         .plateNumber(dto.getPlateNumber())
                         .ownerName(dto.getOwnerName())
-                        .Phone(dto.getPhone())
+                        .phone(dto.getPhone())
                         .vinCode(dto.getVinCode())
                         .carModel(dto.getCarModel())
                         .mileage(dto.getMileage())
@@ -76,12 +78,13 @@ public class WorkServiceImpl implements WorkService {
             } else {
                 vehicleMapper.updateByPlateNumber(dto.getPlateNumber(),
                         dto.getOwnerName(), dto.getPhone(),
-                        dto.getVinCode(), dto.getCarModel(), dto.getMileage());
+                        dto.getVinCode(), dto.getCarModel(), dto.getMileage(), shopId);
             }
 
-            // 2. 插入工单
-            String orderNo = workOrderNoGenerator.generate();
+            // 2. 插入工单（携带 shopId）
+            String orderNo = workOrderNoGenerator.generate(shopId);
             WorkOrder workOrder = WorkOrder.builder()
+                    .shopId(shopId)
                     .orderNo(orderNo)
                     .vehicleId(vehicleId)
                     .totalAmount(dto.getTotalAmount())
@@ -112,10 +115,11 @@ public class WorkServiceImpl implements WorkService {
     @Override
     @Transactional
     public void update(Long id, WorkOrderSubmitDTO dto) {
+        Long shopId = BaseContext.getCurrentShopId();
         String lockKey = buildLockKey("work-order", "update", id);
         distributedLockService.executeWithLock(lockKey, 3, 30, () -> {
-            // 校验工单是否存在且未删除
-            WorkOrder existing = workOrderMapper.getById(id);
+            // 校验工单是否存在且未删除（带门店隔离）
+            WorkOrder existing = workOrderMapper.getById(id, shopId);
             if (existing == null || WorkOrder.IS_DELETED.equals(existing.getIsdeleted())) {
                 throw new OrderBusinessException(MessageConstant.ORDER_NOT_FOUND);
             }
@@ -123,19 +127,19 @@ public class WorkServiceImpl implements WorkService {
             // 校验工单总金额与明细小计是否一致
             validateAmountConsistency(dto);
 
-            // 更新车辆信息
+            // 更新车辆信息（带门店隔离）
             vehicleMapper.updateByPlateNumber(dto.getPlateNumber(),
                     dto.getOwnerName(), dto.getPhone(),
-                    dto.getVinCode(), dto.getCarModel(), dto.getMileage());
+                    dto.getVinCode(), dto.getCarModel(), dto.getMileage(), shopId);
 
-            // 更新工单
+            // 更新工单（带门店隔离）
             WorkOrder workOrder = WorkOrder.builder()
                     .id(id)
                     .totalAmount(dto.getTotalAmount())
                     .remark(dto.getRemark())
                     .updateTime(LocalDateTime.now())
                     .build();
-            workOrderMapper.update(workOrder);
+            workOrderMapper.update(workOrder, shopId);
 
             // 重建维保项目明细：先删后批量插
             workOrderItemMapper.deleteByOrderId(id);
@@ -150,9 +154,10 @@ public class WorkServiceImpl implements WorkService {
     @Override
     @Transactional
     public void delete(Long id) {
+        Long shopId = BaseContext.getCurrentShopId();
         String lockKey = buildLockKey("work-order", "delete", id);
         distributedLockService.executeWithLock(lockKey, 3, 30, () -> {
-            WorkOrder workOrder = workOrderMapper.getById(id);
+            WorkOrder workOrder = workOrderMapper.getById(id, shopId);
             if (workOrder == null || WorkOrder.IS_DELETED.equals(workOrder.getIsdeleted())) {
                 throw new OrderBusinessException(MessageConstant.ORDER_NOT_FOUND);
             }
@@ -162,7 +167,7 @@ public class WorkServiceImpl implements WorkService {
             }
             // 删除维保项目明细
             workOrderItemMapper.deleteByOrderId(id);
-            workOrderMapper.deleteById(id);
+            workOrderMapper.deleteById(id, shopId);
         });
     }
 
@@ -174,9 +179,29 @@ public class WorkServiceImpl implements WorkService {
     @Override
     @Transactional
     public void updatePayStatus(String orderNo, Integer status) {
+        Long shopId = BaseContext.getCurrentShopId();
         String lockKey = buildLockKey("work-order", "pay-status", orderNo);
         distributedLockService.executeWithLock(lockKey, 3, 30, () -> {
-            workOrderMapper.updatePayStatus(orderNo, status);
+            // 1. 查询当前工单的收款状态（带门店隔离）
+            WorkOrder order = workOrderMapper.getByOrderNo(orderNo, shopId);
+            if (order == null) {
+                throw new OrderBusinessException(MessageConstant.ORDER_NOT_FOUND);
+            }
+
+            // 2. 状态机校验：已收款不允许再修改
+            if (WorkOrder.STATUS_PAID.equals(order.getStatus())) {
+                throw new OrderBusinessException("已收款工单不允许修改收款状态");
+            }
+
+            // 3. 校验目标状态合法性（只允许 1未收款 2挂账 3已收款）
+            if (!WorkOrder.STATUS_UNPAID.equals(status)
+                    && !WorkOrder.STATUS_CREDIT.equals(status)
+                    && !WorkOrder.STATUS_PAID.equals(status)) {
+                throw new OrderBusinessException("无效的收款状态");
+            }
+
+            // 4. 执行更新（带门店隔离）
+            workOrderMapper.updatePayStatus(orderNo, status, shopId);
         });
     }
 
@@ -186,8 +211,9 @@ public class WorkServiceImpl implements WorkService {
      */
     @Override
     public PageResult pageQuery(WorkOrderPageQueryDTO dto) {
+        Long shopId = BaseContext.getCurrentShopId();
         PageHelper.startPage(dto.getPage(), dto.getPageSize());
-        Page<WorkOrderDetailVO> page = (Page<WorkOrderDetailVO>) workOrderMapper.pageQuery(dto);
+        Page<WorkOrderDetailVO> page = (Page<WorkOrderDetailVO>) workOrderMapper.pageQuery(dto, shopId);
         return new PageResult(page.getTotal(), page.getResult());
     }
 
@@ -197,7 +223,8 @@ public class WorkServiceImpl implements WorkService {
      */
     @Override
     public WorkOrderDetailVO getDetail(Long id) {
-        return workOrderMapper.getDetailById(id);
+        Long shopId = BaseContext.getCurrentShopId();
+        return workOrderMapper.getDetailById(id, shopId);
     }
 
     /**
@@ -243,7 +270,7 @@ public class WorkServiceImpl implements WorkService {
     }
 
     /**
-     * 构建分布式锁 key：f6car:lock:user:{userId}:op:{biz}:{op}:{ids...}
+     * 构建分布式锁 key：f6car:lock:user:{userId}:op:{biz}:{op}:{id1}:{id2}...
      */
     private String buildLockKey(String biz, String op, Object... ids) {
         Long userId = BaseContext.getCurrentId();

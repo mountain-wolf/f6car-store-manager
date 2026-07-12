@@ -21,6 +21,8 @@ public class MemberCard {
     public static final Integer TYPE_STORED = 3;
 
     private Long id;
+    /** 所属门店 ID */
+    private Long shopId;
     /** 卡名称 */
     private String cardName;
     /** 卡类型 1计次卡 2年卡 3储值卡 */

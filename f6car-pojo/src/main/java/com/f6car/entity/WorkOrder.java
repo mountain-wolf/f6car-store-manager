@@ -27,6 +27,8 @@ public class WorkOrder {
     public static final Integer IS_DELETED = 1;
 
     private Long id;
+    /** 所属门店 ID */
+    private Long shopId;
     private String orderNo;
     private Long vehicleId;
     private BigDecimal totalAmount;

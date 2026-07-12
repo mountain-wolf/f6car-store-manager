@@ -19,52 +19,59 @@ public interface MemberCardMapper {
      */
     void insert(MemberCard card);
 
-    /** 根据 id 更新会员卡基本信息
+    /** 根据 id 更新会员卡基本信息（带门店隔离）
      * @param card
+     * @param shopId 门店 ID
      * @return
      */
-    void update(MemberCard card);
+    void update(@Param("card") MemberCard card, @Param("shopId") Long shopId);
 
-    /** 逻辑删除
+    /** 逻辑删除（带门店隔离）
      * @param id
+     * @param shopId 门店 ID
      * @return
      */
-    @Update("update member_card set isdeleted = 1 where id = #{id}")
-    void deleteById(Long id);
+    @Update("update member_card set isdeleted = 1 where id = #{id} and shop_id = #{shopId}")
+    void deleteById(@Param("id") Long id, @Param("shopId") Long shopId);
 
-    /** 计次卡扣次
+    /** 计次卡扣次（SQL 层防止超扣，带门店隔离）
      * @param id
      * @param times
-     * @return
+     * @param shopId 门店 ID
+     * @return 影响行数，0 表示超扣或卡不存在
      */
-    @Update("update member_card set used_times = used_times + #{times}, update_time = NOW() where id = #{id} and isdeleted = 0")
-    void deductTimes(@Param("id") Long id, @Param("times") int times);
+    @Update("update member_card set used_times = used_times + #{times}, update_time = NOW() where id = #{id} and isdeleted = 0 and shop_id = #{shopId} and used_times + #{times} <= total_times")
+    int deductTimes(@Param("id") Long id, @Param("times") int times, @Param("shopId") Long shopId);
 
-    /** 储值卡扣款（余额不能扣成负数）
+    /** 储值卡扣款（余额不能扣成负数，带门店隔离）
      * @param id
      * @param amount
+     * @param shopId 门店 ID
      * @return
      */
-    @Update("update member_card set balance = balance - #{amount}, update_time = NOW() where id = #{id} and isdeleted = 0 and balance >= #{amount}")
-    int deductBalance(@Param("id") Long id, @Param("amount") BigDecimal amount);
+    @Update("update member_card set balance = balance - #{amount}, update_time = NOW() where id = #{id} and isdeleted = 0 and shop_id = #{shopId} and balance >= #{amount}")
+    int deductBalance(@Param("id") Long id, @Param("amount") BigDecimal amount, @Param("shopId") Long shopId);
 
-    /** 储值卡充值
+    /** 储值卡充值（带门店隔离）
      * @param id
      * @param amount
+     * @param shopId 门店 ID
      * @return
      */
-    @Update("update member_card set balance = balance + #{amount}, update_time = NOW() where id = #{id} and isdeleted = 0")
-    void recharge(@Param("id") Long id, @Param("amount") BigDecimal amount);
+    @Update("update member_card set balance = balance + #{amount}, update_time = NOW() where id = #{id} and isdeleted = 0 and shop_id = #{shopId}")
+    void recharge(@Param("id") Long id, @Param("amount") BigDecimal amount, @Param("shopId") Long shopId);
 
-    /** 分页查询
+    /** 分页查询（带门店隔离）
      * @param dto
+     * @param shopId 门店 ID
      * @return
      */
-    List<MemberCardVO> pageQuery(MemberCardPageQueryDTO dto);
+    List<MemberCardVO> pageQuery(@Param("dto") MemberCardPageQueryDTO dto, @Param("shopId") Long shopId);
 
-    /** 根据 id 查详情
+    /** 根据 id 查详情（带门店隔离）
      * @param id
+     * @param shopId 门店 ID
      * @return
      */
-    MemberCardVO getById(Long id);
+    MemberCardVO getById(@Param("id") Long id, @Param("shopId") Long shopId);
 }

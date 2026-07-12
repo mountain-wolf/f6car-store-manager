@@ -15,8 +15,8 @@ import java.io.Serializable;
 /**
  * 店长登录返回的数据格式
  * <p>
- * 双 Token 机制：登录成功后同时返回短期的 access token 和长期的 refresh token。
- * access token 用于日常请求鉴权；refresh token 用于 access token 过期后换取新的 token。
+ * 单 Token 机制：登录成功后返回一个 token，有效期 1 天。
+ * token 通过 body 返回，前端请求接口时携带在请求头中。
  * </p>
  */
 @Schema(description = "店长登录返回的数据格式")
@@ -34,13 +34,10 @@ public class ShopkeeperLoginVO implements Serializable {
     @Schema(description = "姓名")
     private String name;
 
-    @Schema(description = "access token（访问令牌）")
-    private String accessToken;
+    @Schema(description = "访问令牌（JWT）")
+    private String token;
 
-    @Schema(description = "refresh token（刷新令牌）")
-    private String refreshToken;
-
-    @Schema(description = "access token 有效期（秒）")
+    @Schema(description = "token 有效期（秒）")
     private Long expiresIn;
 
 }

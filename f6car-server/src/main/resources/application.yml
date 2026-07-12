@@ -32,6 +32,7 @@ spring:
         url-pattern: /druid/*
         login-username: ${DRUID_MONITOR_USERNAME:admin}
         login-password: ${DRUID_MONITOR_PASSWORD}
+        allow: ${DRUID_MONITOR_ALLOW:127.0.0.1}
 
   # Redis 配置
   redis:
@@ -72,7 +73,7 @@ mybatis-plus:
       logic-not-delete-value: 0
   configuration:
     map-underscore-to-camel-case: true
-    log-impl: org.apache.ibatis.logging.stdout.StdOutImpl
+    log-impl: org.apache.ibatis.logging.slf4j.Slf4jImpl
 
 # PageHelper 分页配置
 pagehelper:
@@ -103,13 +104,15 @@ logging:
 
 # 自定义配置
 f6car:
+  # RSA 密钥配置
+  rsa:
+    key-file: ${RSA_KEY_FILE:keys/rsa_key_pair.json}
+    rotate-days: ${RSA_ROTATE_DAYS:180}
   jwt:
     # 设置jwt签名加密时使用的密钥（生产环境通过环境变量注入，长度不少于32字符）
     admin-secret-key: ${JWT_ADMIN_SECRET_KEY}
-    # access token 有效期：15分钟（900000毫秒）
-    admin-ttl: 900000
-    # refresh token 有效期：7天（604800000毫秒）
-    admin-refresh-ttl: 604800000
+    # 管理端 token 有效期：1天（86400000毫秒）
+    admin-ttl: 86400000
     admin-token-name: token
   # 文件上传配置（按需取消注释并填写）
   # oss:

@@ -6,29 +6,30 @@
     <!-- 插入工单，回写自增 id -->
     <insert id="insert" parameterType="com.f6car.entity.WorkOrder"
             useGeneratedKeys="true" keyProperty="id">
-        insert into work_order(order_no, vehicle_id, total_amount, status,
+        insert into work_order(shop_id, order_no, vehicle_id, total_amount, status,
                                pay_time, pay_method, remark, isdeleted,
                                create_time, update_time)
-        values(#{orderNo}, #{vehicleId}, #{totalAmount}, #{status},
+        values(#{shopId}, #{orderNo}, #{vehicleId}, #{totalAmount}, #{status},
                #{payTime}, #{payMethod}, #{remark}, #{isdeleted},
                #{createTime}, #{updateTime})
     </insert>
 
-    <!-- 更新工单（动态 set，只更新非 null 字段） -->
-    <update id="update" parameterType="com.f6car.entity.WorkOrder">
+    <!-- 更新工单（动态 set，只更新非 null 字段，带门店隔离） -->
+    <update id="update">
         update work_order
         <set>
-            <if test="totalAmount != null">total_amount = #{totalAmount},</if>
-            <if test="remark != null">remark = #{remark},</if>
-            <if test="status != null">status = #{status},</if>
-            <if test="updateTime != null">update_time = #{updateTime},</if>
+            <if test="workOrder.totalAmount != null">total_amount = #{workOrder.totalAmount},</if>
+            <if test="workOrder.remark != null">remark = #{workOrder.remark},</if>
+            <if test="workOrder.status != null">status = #{workOrder.status},</if>
+            <if test="workOrder.updateTime != null">update_time = #{workOrder.updateTime},</if>
         </set>
-        where id = #{id}
+        where id = #{workOrder.id} and shop_id = #{shopId}
     </update>
 
-    <!-- 根据 id 查询工单 -->
+    <!-- 根据 id 查询工单（带门店隔离） -->
     <select id="getById" resultType="com.f6car.entity.WorkOrder">
         select id,
+               shop_id       as shopId,
                order_no      as orderNo,
                vehicle_id    as vehicleId,
                total_amount  as totalAmount,
@@ -40,12 +41,11 @@
                create_time   as createTime,
                update_time   as updateTime
         from work_order
-        where id = #{id}
+        where id = #{id} and shop_id = #{shopId}
     </select>
 
-    <!-- 分页查询工单列表（关联 vehicle，支持 keyword + status 过滤） -->
-    <select id="pageQuery" parameterType="com.f6car.dto.WorkOrderPageQueryDTO"
-            resultType="com.f6car.vo.WorkOrderDetailVO">
+    <!-- 分页查询工单列表（关联 vehicle，支持 keyword + status 过滤，带门店隔离） -->
+    <select id="pageQuery" resultType="com.f6car.vo.WorkOrderDetailVO">
         select
             wo.id,
             wo.order_no       as orderNo,
@@ -63,15 +63,16 @@
         left join vehicle v on wo.vehicle_id = v.id
         <where>
             wo.isdeleted = 0
-            <if test="status != null">
-                and wo.status = #{status}
+            and wo.shop_id = #{shopId}
+            <if test="dto.status != null">
+                and wo.status = #{dto.status}
             </if>
-            <if test="keyword != null and keyword != ''">
+            <if test="dto.keyword != null and dto.keyword != ''">
                 and (
-                    v.plate_number like concat('%', #{keyword}, '%')
-                    or v.owner_name  like concat('%', #{keyword}, '%')
-                    or v.phone       like concat('%', #{keyword}, '%')
-                    or v.vin_code    like concat('%', #{keyword}, '%')
+                    v.plate_number like concat('%', #{dto.keyword}, '%')
+                    or v.owner_name  like concat('%', #{dto.keyword}, '%')
+                    or v.phone       like concat('%', #{dto.keyword}, '%')
+                    or v.vin_code    like concat('%', #{dto.keyword}, '%')
                 )
             </if>
         </where>
@@ -103,7 +104,7 @@
         </collection>
     </resultMap>
 
-    <!-- 根据 id 查询工单详情 -->
+    <!-- 根据 id 查询工单详情（带门店隔离） -->
     <select id="getDetailById" resultMap="detailResultMap">
         select
             wo.id,
@@ -128,7 +129,7 @@
         from work_order wo
         left join vehicle v           on wo.vehicle_id = v.id
         left join work_order_item woi on woi.order_id = wo.id
-        where wo.id = #{id} and wo.isdeleted = 0
+        where wo.id = #{id} and wo.isdeleted = 0 and wo.shop_id = #{shopId}
         order by woi.sort
     </select>
 

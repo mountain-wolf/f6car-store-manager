@@ -1,9 +1,13 @@
 package com.f6car.service;
 
 import com.f6car.dto.MemberCardDTO;
+import com.f6car.dto.MemberCardDeductDTO;
 import com.f6car.dto.MemberCardPageQueryDTO;
 import com.f6car.result.PageResult;
+import com.f6car.vo.MemberCardConsumptionRecordVO;
 import com.f6car.vo.MemberCardVO;
+
+import java.util.List;
 
 import java.math.BigDecimal;
 
@@ -38,14 +42,14 @@ public interface MemberCardService {
      * @param id
      * @param times
      */
-    void deductTimes(Long id, int times);
+    void deductTimes(Long id, int times, MemberCardDeductDTO dto);
 
     /** 储值卡扣款，返回影响行数
      * @param id
      * @param amount
      * @return
      */
-    int deductBalance(Long id, BigDecimal amount);
+    int deductBalance(Long id, BigDecimal amount, MemberCardDeductDTO dto);
 
     /** 储值卡充值
      * @param id
@@ -59,4 +63,9 @@ public interface MemberCardService {
      * @return
      */
     MemberCardVO getById(Long id);
+    /** 根据会员卡 ID 查询消费记录
+     * @param memberCardId
+     * @return
+     */
+    List<MemberCardConsumptionRecordVO> listConsumptionRecords(Long memberCardId);
 }

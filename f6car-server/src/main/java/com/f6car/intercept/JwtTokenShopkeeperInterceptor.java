@@ -48,9 +48,16 @@ public class JwtTokenShopkeeperInterceptor implements HandlerInterceptor {
         try {
             log.debug("jwt校验开始");
             Claims claims = JwtUtil.parseJWT(jwtProperties.getAdminSecretKey(), token);
+
             Long empId = Long.valueOf(claims.get(JwtClaimsConstant.EMP_ID).toString());
             log.debug("当前员工id:{}", empId);
             BaseContext.setCurrentId(empId);
+
+            // 解析门店 ID 并存入上下文，用于后续业务数据隔离
+            Long shopId = Long.valueOf(claims.get(JwtClaimsConstant.SHOP_ID).toString());
+            log.debug("当前门店id:{}", shopId);
+            BaseContext.setCurrentShopId(shopId);
+
             //3、通过，放行
             return true;
         } catch (Exception ex) {
@@ -64,5 +71,6 @@ public class JwtTokenShopkeeperInterceptor implements HandlerInterceptor {
     public void afterCompletion(HttpServletRequest request, HttpServletResponse response, Object handler, Exception ex) throws Exception {
         // 请求结束后必须清理 ThreadLocal，避免线程复用时数据污染
         BaseContext.removeCurrentId();
+        BaseContext.removeCurrentShopId();
     }
 }

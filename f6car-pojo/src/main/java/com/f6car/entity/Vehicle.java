@@ -14,9 +14,11 @@ import java.time.LocalDateTime;
 @AllArgsConstructor
 public class Vehicle {
     private Long id;
+    /** 所属门店 ID */
+    private Long shopId;
     private String plateNumber;
     private String ownerName;
-    private String Phone;
+    private String phone;
     private String vinCode;
     private String carModel;
     private BigDecimal mileage;

@@ -20,17 +20,14 @@ import java.util.concurrent.TimeUnit;
  *
  * <p>
  * 实现原理：
- * 1. 以"当天日期"作为 Redis Key 的一部分，例如：work_order:no:counter:20240418
- * 2. 每次生成编号时，对该 Key 执行 INCR（原子自增），得到当天的第 N 个工单
+ * 1. 以"门店ID + 当天日期"作为 Redis Key，例如：work_order:no:counter:1:20240418
+ * 2. 每次生成编号时，对该 Key 执行 INCR（原子自增），得到该店铺当天的第 N 个工单
  * 3. 将序号格式化为3位数字（001、002...999）拼接到前缀上
  * 4. Key 设置过期时间为"当天剩余秒数 + 1天缓冲"，次日自动过期，序号从 001 重新开始
  * </p>
  *
  * <p>
- * 为什么用 Redis INCR：
- * - INCR 是 Redis 原子操作，天然线程安全，不需要加锁
- * - 性能极高，单节点每秒支持数万次自增
- * - Key 自动过期，无需手动清理历史数据
+ * 按店铺独立编号：不同店铺的工单序号互不影响，各自独立从 001 开始。
  * </p>
  */
 @Slf4j
@@ -56,17 +53,18 @@ public class WorkOrderNoGenerator {
     }
 
     /**
-     * 生成工单编号
+     * 生成工单编号（按店铺独立编号）
      *
+     * @param shopId 门店 ID
      * @return 工单编号，例如：WO20240418001
      * @throws RuntimeException 当天单量超过 999 时抛出异常
      */
-    public String generate() {
+    public String generate(Long shopId) {
         // 1. 获取当天日期字符串，例如：20240418
         String today = LocalDate.now().format(DATE_FORMATTER);
 
-        // 2. 拼接 Redis Key，例如：work_order:no:counter:20240418
-        String redisKey = RedisKeyConstant.WORK_ORDER_NO_COUNTER + today;
+        // 2. 拼接 Redis Key，包含门店 ID 实现按店铺独立编号，例如：work_order:no:counter:1:20240418
+        String redisKey = RedisKeyConstant.WORK_ORDER_NO_COUNTER + shopId + ":" + today;
 
         // 3. INCR 原子自增，返回自增后的值（第1次调用返回1，第2次返回2，以此类推）
         Long seq = redisTemplate.opsForValue().increment(redisKey);
@@ -84,7 +82,7 @@ public class WorkOrderNoGenerator {
 
         // 5. 校验序号是否超出上限
         if (seq == null || seq > MAX_SEQ) {
-            log.error("工单编号生成失败：当天单量已超过上限 {}，date={}", MAX_SEQ, today);
+            log.error("工单编号生成失败：当天单量已超过上限 {}，shopId={}，date={}", MAX_SEQ, shopId, today);
             throw new RuntimeException("当天工单数量已达上限（" + MAX_SEQ + "），请联系管理员");
         }
 
@@ -94,7 +92,7 @@ public class WorkOrderNoGenerator {
         // 7. 拼接最终工单编号：WO + 日期 + 序号
         String orderNo = PREFIX + today + seqStr;
 
-        log.info("生成工单编号：{}（当天第{}单）", orderNo, seq);
+        log.info("生成工单编号：{}（shopId={}，当天第{}单）", orderNo, shopId, seq);
         return orderNo;
     }
 }

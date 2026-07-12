@@ -8,7 +8,6 @@ import com.f6car.exception.AccountLockedException;
 import com.f6car.exception.AccountNotFoundException;
 import com.f6car.exception.PasswordErrorException;
 import com.f6car.mapper.ShopkeeperMapper;
-import com.f6car.service.RsaCryptoService;
 import com.f6car.service.ShopkeeperService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -23,7 +22,6 @@ import java.nio.charset.StandardCharsets;
 @RequiredArgsConstructor
 public class ShopkeeperServiceImpl implements ShopkeeperService {
     private final ShopkeeperMapper shopkeeperMapper;
-    private final RsaCryptoService rsaCryptoService;
 
     /**
      * 店长登录
@@ -48,14 +46,9 @@ public class ShopkeeperServiceImpl implements ShopkeeperService {
         }
 
         //密码比对
-        //1. 使用 RSA 私钥解密前端传过来的密文，得到明文密码
-        //2. 对明文密码进行 MD5 摘要，再与数据库中存储的 MD5 哈希值比对
-        String plainPassword = rsaCryptoService.decrypt(password);
-        if (plainPassword == null) {
-            log.error("密码解密失败 - 手机号: {}", phone);
-            throw new PasswordErrorException(MessageConstant.PASSWORD_ERROR);
-        }
-        String md5Password = DigestUtils.md5DigestAsHex(plainPassword.getBytes(StandardCharsets.UTF_8));
+        // Controller 已使用 RSA 私钥解密前端密文，此处直接对明文密码进行 MD5 摘要
+        // 再与数据库中存储的 MD5 哈希值比对
+        String md5Password = DigestUtils.md5DigestAsHex(password.getBytes(StandardCharsets.UTF_8));
         if (!md5Password.equals(shopkeeper.getPassword())) {
             //密码错误，日志中禁止输出任何密码哈希或明文
             log.error("密码错误 - 手机号: {}", phone);

@@ -31,6 +31,7 @@ public class MemberCardVO {
     /** 计次卡剩余次数（totalTimes - usedTimes，仅计次卡有效） */
     private Integer remainTimes;
     /** 年卡有效期截止日 */
+    @JsonFormat(pattern = "yyyy-MM-dd", timezone = "GMT+8")
     private LocalDate expireDate;
     /** 储值卡余额 */
     private BigDecimal balance;

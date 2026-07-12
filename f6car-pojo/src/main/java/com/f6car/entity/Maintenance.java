@@ -1,5 +1,6 @@
 package com.f6car.entity;
 
+import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -12,8 +13,11 @@ import java.time.LocalDateTime;
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
+@TableName("maintenance_item")
 public class Maintenance {
     private Long id;
+    /** 所属门店 ID */
+    private Long shopId;
     private BigDecimal price;
     private String category;
     private String description;

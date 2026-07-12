@@ -18,4 +18,8 @@ public class ShopkeeperLoginDTO implements Serializable {
     @NotBlank(message = "密码不能为空")
     private String password;
 
+    @Schema(description = "RSA 公钥版本号，用于后端选择对应私钥解密")
+    @NotBlank(message = "密钥版本号不能为空")
+    private String keyVersion;
+
 }
