@@ -27,4 +27,15 @@ public class RedisKeyConstant {
      */
     public static final String LOCK_PREFIX = "f6car:lock:";
 
+    /**
+     * 登录 token 版本号（按设备粒度）
+     * <p>
+     * 完整 Key 示例：login:token:version:{empId}:{deviceId}
+     * 使用方式：RedisKeyConstant.LOGIN_TOKEN_VERSION + empId + ":" + deviceId
+     * 同一设备每次登录对该 Key 执行 INCR，JWT 携带的旧版本号将与最新值不符而失效；
+     * 不同设备各自维护独立版本号，互不影响，从而支持多设备同时在线。
+     * </p>
+     */
+    public static final String LOGIN_TOKEN_VERSION = "login:token:version:";
+
 }

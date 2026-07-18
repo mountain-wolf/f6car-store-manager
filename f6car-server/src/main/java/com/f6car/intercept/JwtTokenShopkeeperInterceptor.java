@@ -2,12 +2,14 @@ package com.f6car.intercept;
 
 
 import com.f6car.constant.JwtClaimsConstant;
+import com.f6car.constant.RedisKeyConstant;
 import com.f6car.context.BaseContext;
 import com.f6car.properties.JwtProperties;
 import com.f6car.utils.JwtUtil;
 import io.jsonwebtoken.Claims;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.HandlerInterceptor;
@@ -24,6 +26,7 @@ import javax.servlet.http.HttpServletResponse;
 public class JwtTokenShopkeeperInterceptor implements HandlerInterceptor {
 
     private final JwtProperties jwtProperties;
+    private final StringRedisTemplate redisTemplate;
 
     /**
      * 校验jwt
@@ -51,6 +54,25 @@ public class JwtTokenShopkeeperInterceptor implements HandlerInterceptor {
 
             Long empId = Long.valueOf(claims.get(JwtClaimsConstant.EMP_ID).toString());
             log.debug("当前员工id:{}", empId);
+
+            // 按设备粒度校验 token 版本：与 Redis 中该设备的最新版本比对，
+            // 不一致说明该设备已重新登录或已登出，此 token 视为失效
+            Object deviceIdObj = claims.get(JwtClaimsConstant.DEVICE_ID);
+            Object tokenVersionObj = claims.get(JwtClaimsConstant.TOKEN_VERSION);
+            if (deviceIdObj == null || tokenVersionObj == null) {
+                // 改造前签发的旧 token 不含设备信息，一律视为失效，要求重新登录
+                log.debug("token 缺少设备信息，视为失效");
+                response.setStatus(401);
+                return false;
+            }
+            String versionKey = RedisKeyConstant.LOGIN_TOKEN_VERSION + empId + ":" + deviceIdObj;
+            String currentVersion = redisTemplate.opsForValue().get(versionKey);
+            if (currentVersion == null || !currentVersion.equals(tokenVersionObj.toString())) {
+                // 版本记录不存在（已过期/被清理）或与最新版本不符，token 失效
+                log.debug("token 版本不匹配，视为失效，key={}", versionKey);
+                response.setStatus(401);
+                return false;
+            }
             BaseContext.setCurrentId(empId);
 
             // 解析门店 ID 并存入上下文，用于后续业务数据隔离

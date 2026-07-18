@@ -22,4 +22,8 @@ public class ShopkeeperLoginDTO implements Serializable {
     @NotBlank(message = "密钥版本号不能为空")
     private String keyVersion;
 
+    @Schema(description = "设备 ID，前端生成并持久化，用于按设备粒度控制 token 失效")
+    @NotBlank(message = "设备 ID 不能为空")
+    private String deviceId;
+
 }

@@ -107,7 +107,7 @@ f6car:
   # RSA 密钥配置
   rsa:
     key-file: ${RSA_KEY_FILE:keys/rsa_key_pair.json}
-    rotate-days: ${RSA_ROTATE_DAYS:180}
+    rotate-days: ${RSA_ROTATE_DAYS:0}
   jwt:
     # 设置jwt签名加密时使用的密钥（生产环境通过环境变量注入，长度不少于32字符）
     admin-secret-key: ${JWT_ADMIN_SECRET_KEY}

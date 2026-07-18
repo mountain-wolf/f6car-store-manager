@@ -55,7 +55,7 @@ public class ShopkeeperServiceImpl implements ShopkeeperService {
             throw new PasswordErrorException(MessageConstant.PASSWORD_ERROR);
         }
 
-        if (shopkeeper.getStatus() == StatusConstant.DISABLE) {
+        if (StatusConstant.DISABLE.equals(shopkeeper.getStatus())) {
             //账号被锁定
             log.error("账号被锁定: {}", phone);
             throw new AccountLockedException(MessageConstant.ACCOUNT_LOCKED);

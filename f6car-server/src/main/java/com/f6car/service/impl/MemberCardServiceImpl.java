@@ -92,19 +92,9 @@ public class MemberCardServiceImpl implements MemberCardService {
     @Override
     public void updateCard(Long id, MemberCardDTO dto) {
         Long shopId = BaseContext.getCurrentShopId();
-        MemberCard card = MemberCard.builder()
-                .id(id)
-                .cardName(dto.getCardName())
-                .ownerName(dto.getOwnerName())
-                .phone(dto.getPhone())
-                .plateNumber(dto.getPlateNumber())
-                .totalTimes(dto.getTotalTimes())
-                .expireDate(dto.getExpireDate())
-                .balance(dto.getBalance())
-                .remark(dto.getRemark())
-                .updateTime(LocalDateTime.now())
-                .build();
-        memberCardMapper.update(card, shopId);
+        // 写锁（排他）：独占整张卡，与所有减扣（扣次/扣款/充值）及删除互斥
+        String lockKey = buildCardLockKey(id);
+        lockService.executeWithWriteLock(lockKey, 3, () -> doUpdateCard(id, dto, shopId));
     }
 
     /**
@@ -114,7 +104,20 @@ public class MemberCardServiceImpl implements MemberCardService {
     @Override
     public void deleteCard(Long id) {
         Long shopId = BaseContext.getCurrentShopId();
-        memberCardMapper.deleteById(id, shopId);
+        // 写锁（排他）：独占整张卡，与所有减扣（扣次/扣款/充值）及修改互斥
+        String lockKey = buildCardLockKey(id);
+        lockService.executeWithWriteLock(lockKey, 3, () -> doDeleteCard(id, shopId));
+    }
+
+    /**
+     * 构建会员卡读写锁 Key：f6car:lock:card:write:{id}
+     * <p>
+     * 同一张卡的所有并发控制操作共用此 Key、落在同一把读写锁上：
+     * 减扣类（扣次/扣款/充值）走读锁、彼此可并发；修改/删除走写锁、独占互斥。
+     * </p>
+     */
+    private String buildCardLockKey(Long id) {
+        return RedisKeyConstant.LOCK_PREFIX + "card:write:" + id;
     }
 
     /**
@@ -132,42 +135,10 @@ public class MemberCardServiceImpl implements MemberCardService {
     @Override
     public void deductTimes(Long id, int times, MemberCardDeductDTO dto) {
         Long shopId = BaseContext.getCurrentShopId();
-        // 锁 Key：f6car:lock:card:deduct:{id}，保证同一张卡扣次操作串行
-        String lockKey = RedisKeyConstant.LOCK_PREFIX + "card:deduct:" + id;
-        lockService.executeWithLock(lockKey, 3, 30, () -> {
-            // 1. 查询当前卡信息（带门店隔离）
-            MemberCardVO card = memberCardMapper.getById(id, shopId);
-            if (card == null) {
-                throw new MemberCardBusinessException("会员卡不存在");
-            }
-
-            // 2. 根据卡类型做不同的业务校验
-            if (card.getCardType() == MemberCard.TYPE_COUNT) {
-                // 计次卡：检查剩余次数是否足够
-                int remain = (card.getTotalTimes() == null ? 0 : card.getTotalTimes())
-                           - (card.getUsedTimes() == null ? 0 : card.getUsedTimes());
-                if (times > remain) {
-                    throw new MemberCardBusinessException("剩余次数不足");
-                }
-            } else if (card.getCardType() == MemberCard.TYPE_YEAR) {
-                // 年卡：检查有效期是否已过期
-                if (card.getExpireDate() == null || card.getExpireDate().isBefore(LocalDate.now())) {
-                    throw new MemberCardBusinessException("年卡已过期");
-                }
-            }
-
-            // 3. 执行扣次（SQL 层有 used_times + times <= total_times 兜底，带门店隔离）
-            int rows = memberCardMapper.deductTimes(id, times, shopId);
-            if (rows == 0) {
-                // 兜底：如果 SQL 没有更新任何行，说明并发冲突导致超扣
-                throw new MemberCardBusinessException("扣次失败，请重试");
-            }
-
-            // 4. 保存消费记录
-            saveConsumptionRecord(id, card.getCardType(), times, null, dto);
-
-            log.info("扣次成功：cardId={}, times={}", id, times);
-        });
+        // 读锁（共享）：扣次/扣款/充值三者互不阻塞、可并发，仅靠 SQL 原子条件兑底；
+        // 但与修改/删除的写锁互斥
+        String lockKey = buildCardLockKey(id);
+        lockService.executeWithReadLock(lockKey, 3, () -> doDeductTimes(id, times, dto, shopId));
     }
 
     /**
@@ -185,23 +156,11 @@ public class MemberCardServiceImpl implements MemberCardService {
     @Override
     public int deductBalance(Long id, BigDecimal amount, MemberCardDeductDTO dto) {
         Long shopId = BaseContext.getCurrentShopId();
-        // 锁 Key：f6car:lock:card:deductBalance:{id}
-        String lockKey = RedisKeyConstant.LOCK_PREFIX + "card:deductBalance:" + id;
-        return lockService.executeWithLock(lockKey, 3, 30, () -> {
-            // SQL 层已有 balance >= amount 条件，防止扣成负数（带门店隔离）
-            int rows = memberCardMapper.deductBalance(id, amount, shopId);
-            if (rows == 0) {
-                throw new MemberCardBusinessException(MessageConstant.MEMBER_CARD_BALANCE_NOT_ENOUGH);
-            }
-
-            // 查询卡类型用于记录（带门店隔离）
-            MemberCardVO card = memberCardMapper.getById(id, shopId);
-            if (card != null) {
-                saveConsumptionRecord(id, card.getCardType(), null, amount, dto);
-            }
-
-            log.info("储值卡扣款成功：cardId={}, amount={}", id, amount);
-            return rows;
+        // 读锁（共享）：扣次/扣款/充值三者互不阻塞、可并发，仅靠 SQL balance >= amount 兑底；
+        // 但与修改/删除的写锁互斥
+        String lockKey = buildCardLockKey(id);
+        return lockService.executeWithReadLock(lockKey, 3, () -> {
+            return doDeductBalance(id, amount, dto, shopId);
         });
     }
 
@@ -217,12 +176,10 @@ public class MemberCardServiceImpl implements MemberCardService {
     @Override
     public void recharge(Long id, BigDecimal amount) {
         Long shopId = BaseContext.getCurrentShopId();
-        // 锁 Key 和扣款共用 card:deductBalance:{id}，保证充值和扣款互斥
-        String lockKey = RedisKeyConstant.LOCK_PREFIX + "card:deductBalance:" + id;
-        lockService.executeWithLock(lockKey, 3, 30, () -> {
-            memberCardMapper.recharge(id, amount, shopId);
-            log.info("储值卡充值成功：cardId={}, amount={}", id, amount);
-        });
+        // 读锁（共享）：扣次/扣款/充值三者互不阻塞、可并发，充值为单条原子 UPDATE；
+        // 但与修改/删除的写锁互斥
+        String lockKey = buildCardLockKey(id);
+        lockService.executeWithReadLock(lockKey, 3, () -> doRecharge(id, amount, shopId));
     }
 
     /**
@@ -239,6 +196,98 @@ public class MemberCardServiceImpl implements MemberCardService {
     @Override
     public List<MemberCardConsumptionRecordVO> listConsumptionRecords(Long memberCardId) {
         return consumptionRecordMapper.listByMemberCardId(memberCardId);
+    }
+
+    /**
+     * 扣次核心逻辑（在分布式锁内执行，保证同一张卡扣次串行）
+     */
+    private void doDeductTimes(Long id, int times, MemberCardDeductDTO dto, Long shopId) {
+        // 1. 查询当前卡信息（带门店隔离）
+        MemberCardVO card = memberCardMapper.getById(id, shopId);
+        if (card == null) {
+            throw new MemberCardBusinessException("会员卡不存在");
+        }
+
+        // 2. 根据卡类型做不同的业务校验
+        if (card.getCardType() == MemberCard.TYPE_COUNT) {
+            // 计次卡：检查剩余次数是否足够
+            int remain = (card.getTotalTimes() == null ? 0 : card.getTotalTimes())
+                       - (card.getUsedTimes() == null ? 0 : card.getUsedTimes());
+            if (times > remain) {
+                throw new MemberCardBusinessException("剩余次数不足");
+            }
+        } else if (card.getCardType() == MemberCard.TYPE_YEAR) {
+            // 年卡：检查有效期是否已过期
+            if (card.getExpireDate() == null || card.getExpireDate().isBefore(LocalDate.now())) {
+                throw new MemberCardBusinessException("年卡已过期");
+            }
+        }
+
+        // 3. 执行扣次（SQL 层有 used_times + times <= total_times 兜底，带门店隔离）
+        int rows = memberCardMapper.deductTimes(id, times, shopId);
+        if (rows == 0) {
+            // 兜底：如果 SQL 没有更新任何行，说明并发冲突导致超扣
+            throw new MemberCardBusinessException("扣次失败，请重试");
+        }
+
+        // 4. 保存消费记录
+        saveConsumptionRecord(id, card.getCardType(), times, null, dto);
+
+        log.info("扣次成功：cardId={}, times={}", id, times);
+    }
+
+    /**
+     * 储值卡扣款核心逻辑（在分布式锁内执行，与充值互斥）
+     */
+    private int doDeductBalance(Long id, BigDecimal amount, MemberCardDeductDTO dto, Long shopId) {
+        // SQL 层已有 balance >= amount 条件，防止扣成负数（带门店隔离）
+        int rows = memberCardMapper.deductBalance(id, amount, shopId);
+        if (rows == 0) {
+            throw new MemberCardBusinessException(MessageConstant.MEMBER_CARD_BALANCE_NOT_ENOUGH);
+        }
+
+        // 查询卡类型用于记录（带门店隔离）
+        MemberCardVO card = memberCardMapper.getById(id, shopId);
+        if (card != null) {
+            saveConsumptionRecord(id, card.getCardType(), null, amount, dto);
+        }
+
+        log.info("储值卡扣款成功：cardId={}, amount={}", id, amount);
+        return rows;
+    }
+
+    /**
+     * 储值卡充值核心逻辑（在分布式锁内执行，与扣款互斥）
+     */
+    private void doRecharge(Long id, BigDecimal amount, Long shopId) {
+        memberCardMapper.recharge(id, amount, shopId);
+        log.info("储值卡充值成功：cardId={}, amount={}", id, amount);
+    }
+
+    /**
+     * 修改会员卡核心逻辑（在分布式锁内执行，与删除共用 write 锁互斥）
+     */
+    private void doUpdateCard(Long id, MemberCardDTO dto, Long shopId) {
+        MemberCard card = MemberCard.builder()
+                .id(id)
+                .cardName(dto.getCardName())
+                .ownerName(dto.getOwnerName())
+                .phone(dto.getPhone())
+                .plateNumber(dto.getPlateNumber())
+                .totalTimes(dto.getTotalTimes())
+                .expireDate(dto.getExpireDate())
+                .balance(dto.getBalance())
+                .remark(dto.getRemark())
+                .updateTime(LocalDateTime.now())
+                .build();
+        memberCardMapper.update(card, shopId);
+    }
+
+    /**
+     * 删除会员卡核心逻辑（在分布式锁内执行，与修改共用 write 锁互斥）
+     */
+    private void doDeleteCard(Long id, Long shopId) {
+        memberCardMapper.deleteById(id, shopId);
     }
 
     /**

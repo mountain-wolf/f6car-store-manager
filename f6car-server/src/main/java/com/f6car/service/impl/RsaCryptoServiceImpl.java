@@ -55,7 +55,7 @@ public class RsaCryptoServiceImpl implements RsaCryptoService {
     private String keyFile;
 
     /** 密钥轮换周期（天），默认 180 天（约 6 个月） */
-    @Value("${f6car.rsa.rotate-days:180}")
+    @Value("${f6car.rsa.rotate-days:0}")
     private int rotateDays;
 
     /** 内存中维护的密钥对列表，按创建时间从新到旧排序 */
@@ -89,7 +89,7 @@ public class RsaCryptoServiceImpl implements RsaCryptoService {
                         removed.keyVersion, removed.createdAt);
             }
 
-
+            // 将 loadedKeys 列表封装为一个不可变（只读）列表，并赋值给 keys 变量，防止后续代码对 keys 列表进行修改
             keys = Collections.unmodifiableList(loadedKeys);
             saveKeyFile();
 
@@ -100,7 +100,7 @@ public class RsaCryptoServiceImpl implements RsaCryptoService {
                 // 检查当前最新密钥是否需要轮换
                 KeyEntry newest = keys.get(0);
                 long ageDays = (Instant.now().toEpochMilli() - newest.createdAt) / (1000 * 60 * 60 * 24);
-                if (rotateDays > 0 && ageDays >= rotateDays) {
+                if (rotateDays >= 0 && ageDays >= rotateDays) {
                     log.info("RSA 密钥已使用 {} 天，超过轮换周期 {} 天，自动轮换", ageDays, rotateDays);
                     rotate();
                 } else {
@@ -280,6 +280,7 @@ public class RsaCryptoServiceImpl implements RsaCryptoService {
     /** 保存密钥对到 JSON 文件 */
     private void saveKeyFile() throws Exception {
         File file = new File(keyFile);
+        // 确保父目录存在
         if (file.getParentFile() != null) {
             file.getParentFile().mkdirs();
         }

@@ -2,6 +2,7 @@ package com.f6car.controller.admin;
 
 import com.f6car.constant.JwtClaimsConstant;
 import com.f6car.constant.MessageConstant;
+import com.f6car.constant.RedisKeyConstant;
 import com.f6car.dto.ShopkeeperLoginDTO;
 import com.f6car.entity.Shopkeeper;
 import com.f6car.properties.JwtProperties;
@@ -16,15 +17,19 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import javax.servlet.http.HttpServletRequest;
 import javax.validation.Valid;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 
 /**
  * 店长认证相关接口
@@ -40,15 +45,24 @@ import java.util.Map;
 @RequestMapping("/user")
 @Slf4j
 @Tag(name = "店长相关接口")
-@RequiredArgsConstructor
+//@RequiredArgsConstructor
 public class ShopkeeperController {
 
-    /** 店长服务：用于校验账号密码 */
-    private final ShopkeeperService shopkeeperService;
-    /** JWT 配置：读取密钥、token 有效期等 */
-    private final JwtProperties jwtProperties;
-    /** RSA 加解密服务：用于登录时加密密码 */
-    private final RsaCryptoService rsaCryptoService;
+//    /** 店长服务：用于校验账号密码 */
+//    private final ShopkeeperService shopkeeperService;
+//    /** JWT 配置：读取密钥、token 有效期等 */
+//    private final JwtProperties jwtProperties;
+//    /** RSA 加解密服务：用于登录时加密密码 */
+//    private final RsaCryptoService rsaCryptoService;
+
+    @Autowired
+    private ShopkeeperService shopkeeperService;
+    @Autowired
+    private RsaCryptoService rsaCryptoService;
+    @Autowired
+    private JwtProperties jwtProperties;
+    @Autowired
+    private StringRedisTemplate redisTemplate;
 
     /**
      * 店长登录
@@ -75,10 +89,20 @@ public class ShopkeeperController {
         // 2. 调用 service 校验账号密码，失败会抛出业务异常
         Shopkeeper shopkeeper = shopkeeperService.login(shopkeeperLoginDTO);
 
-        // 3. 校验通过后，生成单 token（携带 shopId 用于数据隔离）
-        String token = createToken(shopkeeper.getId(), shopkeeper.getShopId());
+        // 3. 按设备粒度自增 token 版本号：同一设备重新登录会使该设备的旧 token 失效，
+        //    不同设备各自维护独立版本号互不影响，支持多设备同时在线
+        String deviceId = shopkeeperLoginDTO.getDeviceId();
+        String versionKey = RedisKeyConstant.LOGIN_TOKEN_VERSION
+                + shopkeeper.getId() + ":" + deviceId;
+        // 创建并自增
+        Long tokenVersion = redisTemplate.opsForValue().increment(versionKey);
+        // 刷新过期时间，设为远大于 token 有效期（1 天），避免有效 token 对应的版本记录被提前清理
+        redisTemplate.expire(versionKey, 30, TimeUnit.DAYS);
 
-        // 4. 使用 Builder 组装登录返回对象
+        // 4. 校验通过后，生成单 token（携带 shopId、deviceId、版本号）
+        String token = createToken(shopkeeper.getId(), shopkeeper.getShopId(), deviceId, tokenVersion);
+
+        // 5. 使用 Builder 组装登录返回对象
         ShopkeeperLoginVO shopkeeperLoginVO = ShopkeeperLoginVO.builder()
                 // 用户 ID
                 .id(shopkeeper.getId())
@@ -94,20 +118,41 @@ public class ShopkeeperController {
                 .expiresIn(jwtProperties.getAdminTtl() / 1000)
                 .build();
 
-        // 5. 返回登录成功结果
+        // 6. 返回登录成功结果
         return Result.success(shopkeeperLoginVO);
     }
 
     /**
      * 员工退出
      * <p>
-     * 单 token 模式下，服务端无需维护 token 黑名单，直接返回成功。
+     * 解析当前设备 token，对该设备的登录版本号执行 INCR，使本次登出的 token 立即失效，
+     * 避免其在自然过期前仍可用。仅影响当前设备，其他设备的登录不受影响。
+     * 登出属幂等作废操作：token 缺失或已失效时同样返回成功，不对外报错。
      * 前端收到响应后清除本地 token 并跳转登录页即可。
      * </p>
      */
     @PostMapping("/logout")
     @Operation(summary = "员工退出")
-    public Result<Void> logout() {
+    public Result<Void> logout(HttpServletRequest request) {
+        try {
+            String token = request.getHeader(jwtProperties.getAdminTokenName());
+            if (token != null && !token.isEmpty()) {
+                Claims claims = JwtUtil.parseJWT(jwtProperties.getAdminSecretKey(), token);
+                Object empId = claims.get(JwtClaimsConstant.EMP_ID);
+                Object deviceId = claims.get(JwtClaimsConstant.DEVICE_ID);
+                if (empId != null && deviceId != null) {
+                    String versionKey = RedisKeyConstant.LOGIN_TOKEN_VERSION
+                            + empId + ":" + deviceId;
+                    // 用 INCR 让版本号单调递增，登出的旧 token 版本立即落后而失效；
+                    // 不用 DELETE，避免版本重置导致旧 token 复活
+                    redisTemplate.opsForValue().increment(versionKey);
+                    redisTemplate.expire(versionKey, 30, TimeUnit.DAYS);
+                }
+            }
+        } catch (Exception e) {
+            // token 已失效/解析失败，说明其已不可用，登出直接视为成功
+            log.debug("登出时解析 token 失败，忽略：{}", e.getMessage());
+        }
         return Result.success();
     }
 
@@ -133,14 +178,19 @@ public class ShopkeeperController {
      *
      * @param userId 用户 ID
      * @param shopId 所属门店 ID
+     * @param deviceId 设备 ID
+     * @param tokenVersion token 版本号
      * @return token 字符串
      */
-    private String createToken(Long userId, Long shopId) {
+    private String createToken(Long userId, Long shopId, String deviceId, Long tokenVersion) {
         Map<String, Object> claims = new HashMap<>();
         // 放入用户 ID，后续拦截器通过该字段识别当前登录用户
         claims.put(JwtClaimsConstant.EMP_ID, userId);
         // 放入门店 ID，拦截器解析后存入 BaseContext，用于业务数据隔离
         claims.put(JwtClaimsConstant.SHOP_ID, shopId);
+        // 放入设备 ID 与版本号，拦截器据此与 Redis 最新版本比对，实现按设备粒度失效
+        claims.put(JwtClaimsConstant.DEVICE_ID, deviceId);
+        claims.put(JwtClaimsConstant.TOKEN_VERSION, tokenVersion);
         // 调用 JwtUtil 生成 token，第一个参数是签名密钥，第二个参数是有效期（毫秒），第三个参数是声明集合
         return JwtUtil.createJWT(
                 jwtProperties.getAdminSecretKey(),
